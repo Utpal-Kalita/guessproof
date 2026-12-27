@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GuessProof — find the questions students can answer without knowing the material</title>
+<meta name="description" content="Paste a multiple-choice quiz and see which items can be answered from test-wiseness cues alone, with the exact text that gives the answer away and a fix for each." />
+<style>
+  :root {
+    --ink: #14161a;
+    --muted: #5b6270;
+    --line: #e2e5ea;
+    --bg: #f7f8fa;
+    --card: #ffffff;
+    --accent: #1f5f4f;
+    --accent-soft: #e7f2ee;
+    --strong: #a3341f;
+    --strong-soft: #fdeceb;
+    --moderate: #8a5a00;
+    --moderate-soft: #fdf3e0;
+    --weak: #3f4a5a;
+    --weak-soft: #eef1f5;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(20, 22, 26, .06), 0 8px 24px rgba(20, 22, 26, .05);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
+  header.top { display: flex; flex-wrap: wrap; gap: 18px; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .mark {
+    width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; letter-spacing: -.02em;
+  }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  .tag { color: var(--muted); font-size: 14px; }
+  .lede { max-width: 780px; margin: 10px 0 22px; color: #2b2f37; }
+  .lede strong { font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; padding: 16px 18px 0; font-weight: 600; }
+  .panel .body { padding: 12px 18px 18px; }
+  textarea {
+    width: 100%; min-height: 320px; resize: vertical; padding: 12px 13px; border: 1px solid var(--line);
+    border-radius: 8px; font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink);
+    background: #fcfcfd; tab-size: 2;
+  }
+  textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  button {
+    font: inherit; font-size: 14px; border-radius: 8px; padding: 9px 15px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #194d40; }
+  button:hover { border-color: #c9ced6; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+  .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fcfcfd; }
+  .stat .n { font-size: 24px; font-weight: 650; letter-spacing: -.02em; display: block; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .classflags { margin: 0 0 16px; padding: 0; list-style: none; }
+  .classflags li { border-left: 3px solid var(--moderate); background: var(--moderate-soft); padding: 9px 12px; border-radius: 0 8px 8px 0; margin-bottom: 8px; font-size: 14px; }
+  .item { border: 1px solid var(--line); border-radius: 10px; padding: 14px 15px; margin-bottom: 12px; background: #fff; }
+  .item.flagged { border-color: #efd9d5; }
+  .item.clean { border-color: #d9e6e0; }
+  .itemhead { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .qno { font-weight: 650; font-size: 14px; }
+  .risk { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .risk.high { background: var(--strong-soft); color: var(--strong); }
+  .risk.mid { background: var(--moderate-soft); color: var(--moderate); }
+  .risk.low { background: var(--accent-soft); color: var(--accent); }
+  .stem { margin: 0 0 6px; font-size: 14.5px; }
+  .key { font-size: 13.5px; color: var(--muted); margin: 0 0 10px; }
+  .flag { border-top: 1px dashed var(--line); padding-top: 9px; margin-top: 9px; }
+  .flaghead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 3px; }
+  .sev { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
+  .sev.strong { background: var(--strong-soft); color: var(--strong); }
+  .sev.moderate { background: var(--moderate-soft); color: var(--moderate); }
+  .sev.weak { background: var(--weak-soft); color: var(--weak); }
+  .flabel { font-weight: 600; font-size: 14px; }
+  .evidence { font-size: 13.5px; color: #2b2f37; margin: 2px 0 4px; }
+  .fix { font-size: 13.5px; color: var(--accent); margin: 0; }
+  .fix::before { content: "Fix: "; font-weight: 600; }
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+  .cleannote { font-size: 13.5px; color: var(--accent); margin: 0; }
+  details.scope { margin-top: 26px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
+  details.scope summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  details.scope p, details.scope li { font-size: 13.5px; color: #2b2f37; }
+  footer.foot { color: var(--muted); font-size: 12.5px; margin-top: 22px; }
+  .noscript { background: var(--moderate-soft); border: 1px solid #f0dfc2; padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">G</div>
+      <h1>GuessProof</h1>
+    </div>
+    <div class="tag">A cue auditor for multiple-choice questions</div>
+  </header>
+
+  <p class="lede">
+    A quiz can be passed without knowing the subject. If the correct option is the longest one, if the stem ends in
+    &ldquo;an&rdquo; and only one option starts with a vowel, if the distractors say <em>always</em> and the key says
+    <em>usually</em>, then the item is measuring test-taking skill, not learning. <strong>GuessProof reads a quiz and
+    reports the cues that give the answer away</strong>, quoting the text that triggered each one and suggesting a fix.
+    Nothing leaves the page: the analysis runs in your browser.
+  </p>
+
+  <noscript><div class="noscript">GuessProof needs JavaScript. The auditor runs entirely in your browser, so there is no server to fall back to.</div></noscript>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="input-h">
+      <h2 id="input-h">Your quiz</h2>
+      <div class="body">
+        <label for="quiz" class="hint" style="display:block;margin:0 0 6px">One question per numbered line, options on their own lines. Mark the correct option with <code>*</code> or <code>(correct)</code>, or add a line like <code>Answer: B</code>.</label>
+        <textarea id="quiz" spellcheck="false" aria-describedby="format-hint"></textarea>
+        <p id="format-hint" class="hint">Example: <code>1. Which gas do plants take in?</code> then <code>A) Oxygen</code>, <code>B) Carbon dioxide*</code>.</p>
+        <div class="row">
+          <button class="primary" id="audit">Audit this quiz</button>
+          <button id="sample">Load the sample</button>
+          <button id="clear">Clear</button>
+          <button id="download">Download report</button>
+        </div>
+        <p class="hint">Your text stays in this tab. There is no account, no upload and no model call.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="result-h" aria-live="polite">
+      <h2 id="result-h">Findings</h2>
+      <div class="body" id="results">
+        <p class="empty">Paste a quiz and press Audit. The sample is a short biology quiz with three items that give themselves away.</p>
+      </div>
+    </section>
+  </div>
+
+  <details class="scope">
+    <summary>What this checks, and what it does not</summary>
+    <p>GuessProof flags <strong>surface cues</strong> that are documented in assessment-writing guidance: option length, absolute
+      language, grammatical agreement with the stem, &ldquo;all of the above&rdquo;, convergent options, stem-to-key echoing,
+      negative wording, key-position clustering, and items with too few options. Each flag quotes its evidence so you can judge it yourself.</p>
+    <p>It does not judge whether the content is correct, whether the distractors are plausible to a student who has not studied,
+      or how hard the item is. A flagged item can still be a good question, and a clean item can still be a bad one. The report
+      tells you where to look, not what to think.</p>
+    <p>The rules are deliberately transparent: they are in <code>engine.js</code> and each one has a test.</p>
+  </details>
+
+  <footer class="foot">Built for ConstructEd 2026. Deterministic, no dependencies, no network calls.</footer>
+</div>
+
+<script type="module">
+import { audit, reportToMarkdown } from './engine.js';
+
+const SAMPLE = `1. Which process do plants use to convert light energy into chemical energy?
+A) Respiration
+B) Photosynthesis*
+C) Digestion
+D) Transpiration
+
+2. A protein that speeds up a reaction in a cell is an
+A) enzyme*
+B) membrane
+C) tissue
+D) vacuole
+
+3. Which statement about enzymes is correct?
+A) Enzymes are always consumed in the reactions they catalyse.
+B) Enzymes lower the activation energy of a reaction.*
+C) Enzymes are only found in animal cells.
+D) Enzymes work only at a single fixed temperature.
+
+4. Which of the following is a greenhouse gas?
+A) Nitrogen
+B) Oxygen
+C) Carbon dioxide*
+D) Argon
+
+5. Which of these best describes osmosis?
+A) The movement of water across a partially permeable membrane from a region of higher water potential to a region of lower water potential, without energy input from the cell.*
+B) Movement of salt
+C) Diffusion of gas
+D) Active pumping
+
+6. Which of the following is NOT a function of the liver?
+A) Storing glycogen
+B) Producing bile
+C) Filtering blood
+D) Producing insulin*
+
+7. Which option describes an enzyme's active site?
+A) A region that binds the substrate and lowers activation energy
+B) A region that binds the substrate and lowers activation energy*
+C) A lipid bilayer
+D) A storage vacuole
+
+8. Water potential is measured in
+A) kilopascals*
+B) newtons
+C) joules
+D) moles
+
+9. Which of these is a product of photosynthesis?
+A) Oxygen
+B) Carbon dioxide
+C) Nitrogen
+D) All of the above*`;
+
+const $ = (id) => document.getElementById(id);
+const input = $('quiz');
+const results = $('results');
+let last = null;
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function riskClass(risk) {
+  if (risk >= 35) return 'high';
+  if (risk > 0) return 'mid';
+  return 'low';
+}
+
+function render(result) {
+  last = result;
+  results.textContent = '';
+  const s = result.summary;
+
+  if (!s.itemCount) {
+    results.append(el('p', 'empty', 'No questions found. Number each question, for example "1. ...", and put each option on its own line.'));
+    return;
+  }
+
+  const summary = el('div', 'summary');
+  const stats = [
+    [String(s.cuedCount), `of ${s.auditedCount} items answerable from cues alone`],
+    [String(Math.round(s.cuedShare * 100)) + '%', 'cue-answerable share'],
+    [String(Math.round(s.meanRisk)), 'mean cue risk out of 100'],
+  ];
+  for (const [n, k] of stats) {
+    const box = el('div', 'stat');
+    box.append(el('span', 'n', n), el('span', 'k', k));
+    summary.append(box);
+  }
+  results.append(summary);
+
+  if (result.classFlags.length) {
+    const ul = el('ul', 'classflags');
+    for (const f of result.classFlags) {
+      const li = el('li');
+      li.append(el('strong', null, f.label + '. '), document.createTextNode(f.evidence + ' ' + f.fix));
+      ul.append(li);
+    }
+    results.append(ul);
+  }
+
+  for (const it of result.items) {
+    const card = el('div', 'item ' + (it.flags.some((f) => f.severity === 'strong') ? 'flagged' : it.flags.length ? '' : 'clean'));
+    const head = el('div', 'itemhead');
+    head.append(el('span', 'qno', 'Question ' + it.number));
+    if (it.unaudited) head.append(el('span', 'risk mid', 'no key'));
+    else head.append(el('span', 'risk ' + riskClass(it.risk), 'risk ' + it.risk));
+    card.append(head);
+    card.append(el('p', 'stem', it.stem));
+    if (it.keyLabel) card.append(el('p', 'key', 'Key: ' + it.keyLabel + ') ' + it.keyText));
+    if (!it.flags.length) {
+      card.append(el('p', 'cleannote', 'No surface cues found. That is not a guarantee: see the scope note below.'));
+    }
+    for (const f of it.flags) {
+      const wrap = el('div', 'flag');
+      const fh = el('div', 'flaghead');
+      fh.append(el('span', 'sev ' + f.severity, f.severity), el('span', 'flabel', f.label));
+      wrap.append(fh, el('p', 'evidence', f.evidence));
+      if (f.fix) wrap.append(el('p', 'fix', f.fix));
+      card.append(wrap);
+    }
+    results.append(card);
+  }
+}
+
+function runAudit() {
+  const result = audit(input.value);
+  render(result);
+}
+
+$('audit').addEventListener('click', runAudit);
+$('sample').addEventListener('click', () => { input.value = SAMPLE; runAudit(); });
+$('clear').addEventListener('click', () => { input.value = ''; results.textContent = ''; results.append(el('p', 'empty', 'Cleared.')); last = null; });
+$('download').addEventListener('click', () => {
+  const result = last || audit(input.value);
+  const blob = new Blob([reportToMarkdown(result)], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'guessproof-report.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+input.value = SAMPLE;
+runAudit();
+</script>
+</body>
+</html>
